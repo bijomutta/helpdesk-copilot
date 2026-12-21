@@ -22,6 +22,35 @@ into that system. No installs, no admin rights, read-only.
 
 Device name, network details and running apps are redacted.
 
+## Test results
+
+Every push runs automatic checks (GitHub Actions) on real Mac and Windows
+machines and on Linux. Latest results, from CI run #2 (commit `1a385c2`):
+
+| Job | Result |
+|---|---|
+| Mac script: ShellCheck + 27 automated tests (Linux) | Passed |
+| Mac script on a real macOS runner (Apple Bash 3.2) | Passed |
+| Windows script: PSScriptAnalyzer + 41 automated tests (Linux) | Passed |
+| Windows script on a real Windows runner (PowerShell 5.1 and 7) | Passed |
+
+![CI run summary](docs/ci-results/ci-run-summary.png)
+
+<details>
+<summary>Output from the real Windows and Mac runs, and the test summary</summary>
+
+![Windows run](docs/ci-results/windows-ci-run.png)
+
+![Mac run](docs/ci-results/mac-ci-run.png)
+
+The Mac runner reported a very high CPU load (119 on 3 cores) right after
+starting up, so the check correctly marked it as Fail. The runner's long
+machine name is shortened in this image.
+
+![Tests](docs/ci-results/tests-ci-results.png)
+
+</details>
+
 ## Roadmap
 
 1. Health checks for macOS, Windows and Linux (macOS and Windows done).
@@ -33,6 +62,7 @@ Device name, network details and running apps are redacted.
 ## Repository layout
 
 ```
+docs/       test result images from CI
 Mac/        macOS health check, its README and a sample result
 Windows/    Windows health check, its README and a double-click launcher
 Linux/      Linux health check (planned)
