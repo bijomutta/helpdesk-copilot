@@ -50,6 +50,11 @@ expect "battery wear warning"        "\[WARN\] Battery"                "$out"
 out=$(run env STUB_DISK_AVAIL=3145728)
 expect "low disk space fails"        "\[FAIL\] Disk space: 3.0 GB free" "$out"
 
+out=$(run env STUB_PINGFAIL=1)
+expect "VPN/no-ping still passes"    "\[OK  \] Network: .*ignores ping" "$out"
+out=$(run env STUB_PINGFAIL=1 STUB_HTTP=000)
+expect "router + no internet warns"  "\[WARN\] Network" "$out"
+
 out=$(run env STUB_DESKTOP=1 STUB_NOROUTE=1)
 expect "desktop has no battery"      "No battery (desktop Mac)"        "$out"
 expect "no route fails network"      "\[FAIL\] Network: No default route" "$out"

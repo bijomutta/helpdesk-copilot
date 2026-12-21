@@ -36,3 +36,56 @@ jobs:
         with:
           name: mac-health-report
           path: report.html
+
+  windows-health-check:
+    name: Windows health check
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Lint with PSScriptAnalyzer
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: |
+          Set-PSRepository PSGallery -InstallationPolicy Trusted
+          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
+          $issues = @()
+          foreach ($folder in @('Windows', 'tests')) {
+            $issues += Invoke-ScriptAnalyzer -Path $folder -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -ErrorAction Stop
+          }
+          $issues | Format-Table -AutoSize
+          if ($issues) { exit 1 }
+
+      - name: Logic tests with fake Windows data
+        if: runner.os == 'Linux'
+        shell: pwsh
+        run: ./tests/test-windows.ps1
+
+      - name: Run for real with Windows PowerShell 5.1
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File Windows\health-check-windows.ps1 -Output report-ps51.html
+          if %ERRORLEVEL% GTR 2 exit 1
+          if not exist report-ps51.html exit 1
+          exit 0
+
+      - name: Run for real with PowerShell 7
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          pwsh -NoProfile -File Windows\health-check-windows.ps1 -Output report-ps7.html
+          if %ERRORLEVEL% GTR 2 exit 1
+          if not exist report-ps7.html exit 1
+          exit 0
+
+      - name: Upload sample reports
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-health-reports
+          path: report-ps*.html

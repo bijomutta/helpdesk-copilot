@@ -27,7 +27,7 @@
 # VERSION: the version of this script, shown in the report footer.
 # MIN_SUPPORTED_MAJOR: the oldest macOS version that still gets security
 # updates. Anything older is marked as a Warning in the report.
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 # Oldest macOS major version that still receives regular Apple security updates.
 # Apple usually supports the current release and the two before it.
@@ -88,8 +88,25 @@ C_NAME=(); C_STATUS=(); C_VALUE=(); C_ADVICE=()
 
 # add_check: adds one row to the table. Every check calls it once at the end.
 add_check() {  # name status value [advice]
+    # The next free row number is the current number of rows.
     local i=${#C_NAME[@]}
+    # Store the four parts of the row ($1 to $4 are what add_check was given).
     C_NAME[i]="$1"; C_STATUS[i]="$2"; C_VALUE[i]="$3"; C_ADVICE[i]="${4:-}"
+}
+
+# insert_check_at: like add_check, but puts the row at a given position
+# (used to show the Network row before the DNS and Internet rows).
+insert_check_at() {  # position name status value [advice]
+    # Move every row from the end down to "pos" one place down, then write the
+    # new row into the gap.
+    local pos=$1 i=${#C_NAME[@]}
+    shift
+    while [ "$i" -gt "$pos" ]; do
+        C_NAME[i]="${C_NAME[i-1]}"; C_STATUS[i]="${C_STATUS[i-1]}"
+        C_VALUE[i]="${C_VALUE[i-1]}"; C_ADVICE[i]="${C_ADVICE[i-1]}"
+        i=$((i - 1))
+    done
+    C_NAME[pos]="$1"; C_STATUS[pos]="$2"; C_VALUE[pos]="$3"; C_ADVICE[pos]="${4:-}"
 }
 
 # ==========================================================================
@@ -100,6 +117,8 @@ has() { command -v "$1" >/dev/null 2>&1; }
 
 # now_ms: current time in milliseconds, used to time the DNS lookup.
 now_ms() {
+    # perl (built into macOS) gives milliseconds; if it is missing, fall back to
+    # whole seconds from "date" multiplied by 1000.
     perl -MTime::HiRes=time -e 'printf("%d\n", time()*1000)' 2>/dev/null || echo $(( $(date +%s) * 1000 ))
 }
 
@@ -133,6 +152,7 @@ html_escape() {
 
 # check_os: macOS version and name; Warning if Apple no longer supports it.
 check_os() {
+    # sw_vers prints the product name, version (for example 26.6.2) and build.
     local name ver build major minor label
     name=$(sw_vers -productName 2>/dev/null)
     ver=$(sw_vers -productVersion 2>/dev/null)
@@ -141,8 +161,11 @@ check_os() {
         add_check "macOS version" info "Could not read the macOS version"
         return
     fi
+    # major = the part before the first dot (26), minor = the part after it (6).
     major=${ver%%.*}
     minor=$(echo "$ver" | cut -d. -f2)
+    # Turn the version number into Apple's marketing name. Before macOS 11 the
+    # name depended on the second number (10.15 = Catalina); since then on the first.
     case "$major.$minor" in
         10.7*) label="Lion" ;; 10.8*) label="Mountain Lion" ;; 10.9*) label="Mavericks" ;;
         10.10) label="Yosemite" ;; 10.11) label="El Capitan" ;; 10.12) label="Sierra" ;;
@@ -153,7 +176,10 @@ check_os() {
                27) label="Golden Gate" ;; *) label="" ;;
            esac ;;
     esac
+    # Text for the report, for example "macOS 26.6.2 Tahoe (build 25G83)".
     local value="${name:-macOS} $ver${label:+ $label} (build $build)"
+    # Older than the oldest supported version -> Warning; otherwise Pass.
+    # (10.x versions count as major 10, which is below any current minimum.)
     if [ "$major" -lt "$MIN_SUPPORTED_MAJOR" ] 2>/dev/null; then
         add_check "macOS version" warn "$value" \
             "This version no longer gets regular Apple security updates. Upgrade if the Mac supports it, or plan a replacement."
@@ -164,11 +190,13 @@ check_os() {
 
 # check_device: model, chip and memory size (information only).
 check_device() {
+    # sysctl reads hardware facts: model, processor name and memory in bytes.
     local model cpu mem_bytes
     model=$(sysctl -n hw.model 2>/dev/null)
     cpu=$(sysctl -n machdep.cpu.brand_string 2>/dev/null)
     mem_bytes=$(sysctl -n hw.memsize 2>/dev/null)
     local mem=""
+    # Convert memory from bytes to a readable size, if it was read.
     [ -n "$mem_bytes" ] && mem=", $(human_kb $((mem_bytes / 1024))) RAM"
     add_check "Device" info "${model:-Mac}${cpu:+, $cpu}$mem"
 }
@@ -176,13 +204,17 @@ check_device() {
 # check_uptime: days since the last restart; 7+ days Warning, 30+ days Fail.
 check_uptime() {
     local boot now days
+    # kern.boottime looks like "{ sec = 1797699472, usec = 0 }"; keep the number
+    # after "sec =", which is the start time in seconds since 1970.
     boot=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^{ sec = \([0-9][0-9]*\).*/\1/p')
     if [ -z "$boot" ]; then
         add_check "Uptime" info "Not available"
         return
     fi
+    # Days since start = (now - boot time) / 86400 seconds per day.
     now=$(date +%s)
     days=$(calc "($now - $boot) / 86400")
+    # Round to one decimal place for the report.
     local value; value="$(calc "int($days * 10 + 0.5) / 10") days"
     if ge "$days" 30; then
         add_check "Uptime" fail "$value" "Restart the Mac so pending updates and patches apply."
@@ -196,12 +228,15 @@ check_uptime() {
 # check_cpu: how busy the processor is, compared with the number of cores.
 check_cpu() {
     local load cores ratio
+    # Load average = how many tasks want the CPU, averaged over the last minute.
+    # It is compared per core: 1.0 per core means every core is fully busy.
     load=$(sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
     cores=$(sysctl -n hw.ncpu 2>/dev/null)
     if [ -z "$load" ] || [ -z "$cores" ]; then
         add_check "CPU load" info "Not available"
         return
     fi
+    # Load per core decides the status: 1.5+ Fail, 0.8+ Warning.
     ratio=$(calc "$load / $cores")
     local value="load $load on $cores cores"
     if ge "$ratio" 1.5; then
@@ -217,9 +252,12 @@ check_cpu() {
 check_memory() {
     local total free_pct swap
     total=$(sysctl -n hw.memsize 2>/dev/null)
+    # Newer macOS: memory_pressure reports the free percentage directly.
     if has memory_pressure; then
         free_pct=$(memory_pressure 2>/dev/null | awk -F': ' '/free percentage/ {gsub("%", "", $2); print $2}')
     fi
+    # Older macOS: add up free, inactive and speculative memory pages from
+    # vm_stat, multiply by the page size and compare with total memory.
     if [ -z "$free_pct" ] && has vm_stat && [ -n "$total" ]; then
         # Older macOS: free + inactive + speculative pages
         free_pct=$(vm_stat | awk -v total="$total" '
@@ -227,6 +265,7 @@ check_memory() {
             /Pages free/ || /Pages inactive/ || /Pages speculative/ { gsub("\\.", "", $NF); pages += $NF }
             END { if (ps == "") ps = 4096; printf "%d", pages * ps * 100 / total }')
     fi
+    # Swap = memory moved to disk when RAM is full; shown for information.
     swap=$(sysctl -n vm.swapusage 2>/dev/null | sed -n 's/.*used = \([0-9.]*[MG]\).*/\1/p')
     if [ -z "$free_pct" ]; then
         add_check "Memory" info "Not available"
@@ -245,14 +284,18 @@ check_memory() {
 
 # check_disk: free disk space, judged by both percentage and gigabytes.
 check_disk() {
+    # Measure the main disk. On macOS 10.15+ user files live on the Data volume.
     local path="/" line total_kb avail_kb pct
     [ -d /System/Volumes/Data ] && path="/System/Volumes/Data"   # APFS data volume (10.15+)
+    # df lists the disk size and free space in kilobytes; keep those two numbers.
     line=$(df -k "$path" 2>/dev/null | awk 'NR == 2 {print $2, $4}')
     total_kb=${line%% *}; avail_kb=${line##* }
     if [ -z "$total_kb" ] || [ "$total_kb" -eq 0 ] 2>/dev/null; then
         add_check "Disk space" info "Not available"
         return
     fi
+    # Judge by both the percentage and the gigabytes left
+    # (5242880 KB = 5 GB, 20971520 KB = 20 GB).
     pct=$(( avail_kb * 100 / total_kb ))
     local value
     value="$(human_kb "$avail_kb") free of $(human_kb "$total_kb") (${pct}%)"
@@ -268,6 +311,7 @@ check_disk() {
 # check_smart: whether the drive reports itself healthy (SMART status).
 check_smart() {
     local status
+    # diskutil reports the drive's own health test (SMART) for the first disk.
     status=$(diskutil info disk0 2>/dev/null | awk -F': *' '/SMART Status/ {print $2; exit}')
     case "$status" in
         Verified) add_check "Disk health (SMART)" pass "Verified" ;;
@@ -280,17 +324,21 @@ check_smart() {
 # check_battery: charge, cycle count and condition; Info on desktop Macs.
 check_battery() {
     local batt pct state cycles condition
+    # pmset shows the battery charge; desktop Macs have no "InternalBattery" line.
     batt=$(pmset -g batt 2>/dev/null)
     if ! echo "$batt" | grep -q "InternalBattery"; then
         add_check "Battery" info "No battery (desktop Mac)"
         return
     fi
+    # Pick out the charge (87%) and the state (charging / discharging).
     pct=$(echo "$batt" | grep -o '[0-9]*%' | head -1)
     state=$(echo "$batt" | sed -n 's/.*%; \([^;]*\);.*/\1/p' | head -1)
+    # system_profiler gives the cycle count and Apple's own condition rating.
     local power; power=$(system_profiler SPPowerDataType 2>/dev/null)
     cycles=$(echo "$power" | awk -F': ' '/Cycle Count/ {print $2; exit}')
     condition=$(echo "$power" | awk -F': ' '/Condition/ {print $2; exit}')
     local value="$pct${state:+ ($state)}${cycles:+, $cycles cycles}${condition:+, condition: $condition}"
+    # Apple's rating decides the status: Normal = Pass, Service / Replace = Fail.
     case "$condition" in
         Normal|Good|"") add_check "Battery" pass "$value" ;;
         "Service Battery"|"Replace Now"|Poor) add_check "Battery" fail "$value" "Battery needs service; arrange a replacement." ;;
@@ -298,26 +346,24 @@ check_battery() {
     esac
 }
 
-# check_gateway: whether there is a network route and the router answers.
+# check_gateway: finds the router (gateway) and pings it. The Network row
+# itself is written in section 8, after the internet check.
 check_gateway() {
-    local route gw iface
+    local route
+    # The default route shows which router (gateway) and connection are in use.
     route=$(route -n get default 2>/dev/null)
-    gw=$(echo "$route" | awk '/gateway:/ {print $2}')
-    iface=$(echo "$route" | awk '/interface:/ {print $2}')
-    if [ -z "$gw" ]; then
-        add_check "Network" fail "No default route" "Not connected. Check Wi-Fi or the cable, then turn Wi-Fi off and on."
-        return
-    fi
-    if ping -c 1 -t 2 "$gw" >/dev/null 2>&1; then
-        add_check "Network" pass "Connected on $iface, router $gw responds"
-    else
-        add_check "Network" warn "Connected on $iface, router $gw did not answer ping" \
-            "Some routers block ping; if browsing also fails, restart the router or reconnect."
+    GW=$(echo "$route" | awk '/gateway:/ {print $2}')
+    GW_IFACE=$(echo "$route" | awk '/interface:/ {print $2}')
+    GW_ANSWERS=0
+    # Send one ping to the router, waiting up to 2 seconds.
+    if [ -n "$GW" ] && ping -c 1 -t 2 "$GW" >/dev/null 2>&1; then
+        GW_ANSWERS=1
     fi
 }
 
 # check_dns: whether website names resolve to addresses, and how fast.
 check_dns() {
+    # Time how long it takes to look up example.com.
     local host="example.com" start end ip
     start=$(now_ms)
     ip=$(dscacheutil -q host -a name "$host" 2>/dev/null | awk '/ip_address/ {print $2; exit}')
@@ -337,14 +383,18 @@ check_dns() {
 # check_internet: whether the Apple test page can be reached, and how fast.
 check_internet() {
     # Plain HTTP on purpose: older macOS versions cannot use modern HTTPS settings.
+    # Download Apple's test page; curl reports the status code and the time taken.
+    # Code 200 means it loaded.
     local url="http://captive.apple.com/hotspot-detect.html" out code secs
     out=$(curl -s -o /dev/null -m 8 -w '%{http_code} %{time_total}' "$url" 2>/dev/null)
     code=${out%% *}; secs=${out##* }
     if [ "$code" != "200" ]; then
+        ONLINE=0
         add_check "Internet" fail "No response from Apple test page (code ${code:-none})" \
             "Check the connection, proxy or captive portal (hotel / guest Wi-Fi login page)."
         return
     fi
+    ONLINE=1
     local ms; ms=$(calc "int($secs * 1000)")
     if ge "$secs" 1.5; then
         add_check "Internet" warn "Reached Apple test page in ${ms} ms" "Connection is slow."
@@ -356,11 +406,13 @@ check_internet() {
 # check_updates: macOS updates waiting (only with --updates, because it is slow).
 check_updates() {
     local out count
+    # Ask Software Update for the list of available updates (slow).
     out=$(softwareupdate -l 2>&1)
     if echo "$out" | grep -qi "No new software available"; then
         add_check "Software updates" pass "macOS and Apple apps are up to date"
         return
     fi
+    # Each available update is listed on a line starting with "*".
     count=$(echo "$out" | grep -c '^ *\* ')
     if [ "$count" -gt 0 ]; then
         add_check "Software updates" warn "$count update(s) available" "Install updates from Software Update and restart."
@@ -372,6 +424,8 @@ check_updates() {
 # check_top_processes: the five apps using the most CPU (information only).
 check_top_processes() {
     local top
+    # ps lists every process sorted by CPU use (-r); keep the top five, show
+    # only the app name (not its full path) and the CPU percentage.
     top=$(ps -Aro pcpu,comm 2>/dev/null | awk 'NR > 1 && NR <= 6 {
             n = $2; for (i = 3; i <= NF; i++) n = n " " $i
             sub(".*/", "", n); printf "%s%s %s%%", (NR > 2 ? "; " : ""), n, $1 }')
@@ -394,8 +448,23 @@ check_smart
 check_battery
 if [ "$OFFLINE" -eq 0 ]; then
     check_gateway
+    NET_POS=${#C_NAME[@]}
     check_dns
     check_internet
+    # Decide the Network row now that we know whether the internet works,
+    # because many routers and VPNs ignore ping even when everything works.
+    if [ -z "$GW" ]; then
+        insert_check_at "$NET_POS" "Network" fail "No default route" \
+            "Not connected. Check Wi-Fi or the cable, then turn Wi-Fi off and on."
+    elif [ "$GW_ANSWERS" -eq 1 ]; then
+        insert_check_at "$NET_POS" "Network" pass "Connected on $GW_IFACE, router $GW responds"
+    elif [ "$ONLINE" -eq 1 ]; then
+        insert_check_at "$NET_POS" "Network" pass \
+            "Connected on $GW_IFACE, router $GW ignores ping (normal for many routers and VPNs); internet works"
+    else
+        insert_check_at "$NET_POS" "Network" warn "Connected on $GW_IFACE, router $GW did not answer" \
+            "Restart the router or reconnect to the network."
+    fi
 fi
 [ "$CHECK_UPDATES" -eq 1 ] && check_updates
 check_top_processes
@@ -413,6 +482,7 @@ fi
 
 # Count passes, warnings and failures, then set the overall status:
 # any Fail = Fail; otherwise any Warning = Warning; otherwise Pass.
+# Go through every status and add up the passes, warnings and failures.
 N_PASS=0; N_WARN=0; N_FAIL=0
 for s in "${C_STATUS[@]}"; do
     case "$s" in pass) N_PASS=$((N_PASS + 1)) ;; warn) N_WARN=$((N_WARN + 1)) ;; fail) N_FAIL=$((N_FAIL + 1)) ;; esac
