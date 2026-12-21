@@ -1,0 +1,2 @@
+#!/bin/bash
+case "$2" in kern.boottime) echo "{ sec = $(( $(date +%s) - ${STUB_UPDAYS:-2}*86400 )), usec = 0 } Mon Dec 14";; vm.loadavg) echo "{ ${STUB_LOAD:-1.20} 1.10 0.90 }";; hw.ncpu) echo 8;; hw.memsize) echo 17179869184;; hw.model) echo MacBookAir10,1;; machdep.cpu.brand_string) echo "Apple M1";; vm.swapusage) echo "total = 1024.00M  used = 210.50M  free = 813.50M  (encrypted)";; esac

@@ -1,0 +1,2 @@
+#!/bin/bash
+echo -n "${STUB_HTTP:-200} 0.184"

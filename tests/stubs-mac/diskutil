@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "   SMART Status:              ${STUB_SMART-Verified}"

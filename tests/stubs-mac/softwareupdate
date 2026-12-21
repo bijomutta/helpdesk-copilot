@@ -1,0 +1,2 @@
+#!/bin/bash
+echo "Software Update Tool"; echo "Finding available software"; echo "Software Update found the following new or updated software:"; echo "* Label: macOS Golden Gate 27.3.1-26D60"

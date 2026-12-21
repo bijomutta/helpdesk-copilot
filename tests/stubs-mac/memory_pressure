@@ -1,0 +1,2 @@
+#!/bin/bash
+[ -n "$STUB_NO_MP" ] && exit 1; echo "System-wide memory free percentage: ${STUB_MEMFREE:-42}%"

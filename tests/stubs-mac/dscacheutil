@@ -1,0 +1,2 @@
+#!/bin/bash
+[ -n "$STUB_NODNS" ] && exit 0; echo "name: example.com"; echo "ip_address: 93.184.215.14"
