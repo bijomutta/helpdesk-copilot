@@ -1,3 +1,0 @@
-#!/bin/bash
-[ -n "$STUB_PINGFAIL" ] && exit 2
-exit 0

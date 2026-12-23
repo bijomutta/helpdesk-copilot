@@ -1,5 +1,4 @@
-# macOS folder settings files
+# Mac folder settings files
 .DS_Store
-# Reports generated when running the checks locally
-health-report*.html
-report.html
+# Reports created when the scripts run
+health-report-*.txt

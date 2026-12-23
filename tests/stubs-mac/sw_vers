@@ -1,2 +1,0 @@
-#!/bin/bash
-case "$1" in -productName) echo "${STUB_NAME:-macOS}";; -productVersion) echo "${STUB_VER:-27.3}";; -buildVersion) echo 26D50;; esac

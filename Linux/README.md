@@ -1,4 +1,16 @@
-# health-check-linux
+# Linux health check
 
-Planned. A POSIX shell health check for common Linux distributions, with the
-same checks and report layout as the Mac version.
+Run it in a terminal:
+
+```bash
+chmod +x health-check-linux.sh     # only needed the first time
+./health-check-linux.sh
+```
+
+The report is saved in the home folder as `health-report-<computer>-<date>.txt`.
+
+Checks: Linux version, uptime, CPU load, memory, disk space, battery and
+internet, plus the top 5 apps using the CPU.
+
+Works on common distributions such as Ubuntu, Debian, Fedora and Linux Mint,
+using only standard tools. Does not need root (sudo).

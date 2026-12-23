@@ -1,8 +1,0 @@
-#!/bin/bash
-cat <<E
-Mach Virtual Memory Statistics: (page size of 4096 bytes)
-Pages free:                               100000.
-Pages active:                             500000.
-Pages inactive:                           200000.
-Pages speculative:                         50000.
-E

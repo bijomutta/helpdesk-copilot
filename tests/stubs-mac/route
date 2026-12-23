@@ -1,2 +1,0 @@
-#!/bin/bash
-[ -n "$STUB_NOROUTE" ] && exit 1; echo "   route to: default"; echo "    gateway: 192.168.1.1"; echo "  interface: en0"

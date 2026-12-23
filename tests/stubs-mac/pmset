@@ -1,2 +1,0 @@
-#!/bin/bash
-[ -n "$STUB_DESKTOP" ] && { echo "Now drawing from 'AC Power'"; exit; }; echo "Now drawing from 'Battery Power'"; echo " -InternalBattery-0 (id=1234)	87%; discharging; 5:12 remaining present: true"

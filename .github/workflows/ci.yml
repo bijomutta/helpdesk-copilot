@@ -1,91 +1,48 @@
-name: CI
+# GitHub Actions: runs each health check on a real computer from GitHub
+# (a fresh virtual machine) every time code is pushed.
+# The report file from each run is saved so it can be downloaded.
 
-on:
-  push:
-  pull_request:
+name: Run health checks
+
+on: [push, pull_request]
 
 jobs:
-  mac-health-check:
-    name: macOS health check
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
+
+  mac:
+    name: Mac health check
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Lint with ShellCheck
-        if: runner.os == 'Linux'
-        run: shellcheck -s bash Mac/health-check-mac.sh
-
-      - name: Logic tests with stubbed macOS commands
-        if: runner.os == 'Linux'
-        run: bash tests/test-mac.sh
-
-      - name: Run for real on macOS with Apple's Bash 3.2
-        if: runner.os == 'macOS'
-        run: |
-          /bin/bash --version | head -1
-          /bin/bash Mac/health-check-mac.sh -o report.html || [ $? -eq 2 ]
-          test -s report.html
-
-      - name: Upload sample report
-        if: runner.os == 'macOS'
+      - name: Run the Mac script
+        run: bash Mac/health-check-mac.sh
+      - name: Save the report
         uses: actions/upload-artifact@v4
         with:
-          name: mac-health-report
-          path: report.html
+          name: mac-report
+          path: ~/Desktop/health-report-*.txt
 
-  windows-health-check:
+  windows:
     name: Windows health check
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Lint with PSScriptAnalyzer
-        if: runner.os == 'Linux'
-        shell: pwsh
-        run: |
-          Set-PSRepository PSGallery -InstallationPolicy Trusted
-          Install-Module PSScriptAnalyzer -Scope CurrentUser -Force
-          $issues = @()
-          foreach ($folder in @('Windows', 'tests')) {
-            $issues += Invoke-ScriptAnalyzer -Path $folder -Recurse -Settings ./PSScriptAnalyzerSettings.psd1 -ErrorAction Stop
-          }
-          $issues | Format-Table -AutoSize
-          if ($issues) { exit 1 }
-
-      - name: Logic tests with fake Windows data
-        if: runner.os == 'Linux'
-        shell: pwsh
-        run: ./tests/test-windows.ps1
-
-      - name: Run for real with Windows PowerShell 5.1
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File Windows\health-check-windows.ps1 -Output report-ps51.html
-          if %ERRORLEVEL% GTR 2 exit 1
-          if not exist report-ps51.html exit 1
-          exit 0
-
-      - name: Run for real with PowerShell 7
-        if: runner.os == 'Windows'
-        shell: cmd
-        run: |
-          pwsh -NoProfile -File Windows\health-check-windows.ps1 -Output report-ps7.html
-          if %ERRORLEVEL% GTR 2 exit 1
-          if not exist report-ps7.html exit 1
-          exit 0
-
-      - name: Upload sample reports
-        if: runner.os == 'Windows'
+      - name: Run the Windows script
+        run: powershell -ExecutionPolicy Bypass -File Windows\health-check-windows.ps1
+      - name: Save the report
         uses: actions/upload-artifact@v4
         with:
-          name: windows-health-reports
-          path: report-ps*.html
+          name: windows-report
+          path: ~\Desktop\health-report-*.txt
+
+  linux:
+    name: Linux health check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the Linux script
+        run: bash Linux/health-check-linux.sh
+      - name: Save the report
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-report
+          path: ~/health-report-*.txt

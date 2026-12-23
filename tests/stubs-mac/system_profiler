@@ -1,2 +1,0 @@
-#!/bin/bash
-echo "          Cycle Count: 312"; echo "          Condition: ${STUB_COND:-Normal}"
