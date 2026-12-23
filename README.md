@@ -49,7 +49,8 @@ Report saved to: /home/me/health-report-my-laptop-2026-12-23.txt
 ## Automated testing
 
 Every time code is pushed, GitHub Actions runs each script on a real Mac,
-Windows and Linux computer from GitHub, and saves the report from each run.
+Windows and Linux computer from GitHub. Each report is shown on the run's
+Summary page and can also be downloaded.
 See the [Actions tab](https://github.com/bijomutta/helpdesk-copilot/actions).
 
 ## Next steps

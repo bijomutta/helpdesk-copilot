@@ -1,6 +1,6 @@
 # GitHub Actions: runs each health check on a real computer from GitHub
 # (a fresh virtual machine) every time code is pushed.
-# The report file from each run is saved so it can be downloaded.
+# Each report is shown on the run's Summary page and saved as a download.
 
 name: Run health checks
 
@@ -12,11 +12,17 @@ jobs:
     name: Mac health check
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run the Mac script
         run: bash Mac/health-check-mac.sh
+      # GITHUB_STEP_SUMMARY is a file; text added to it appears on the Summary page.
+      - name: Show the report on the Summary page
+        run: |
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat ~/Desktop/health-report-*.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
       - name: Save the report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: mac-report
           path: ~/Desktop/health-report-*.txt
@@ -25,11 +31,16 @@ jobs:
     name: Windows health check
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run the Windows script
         run: powershell -ExecutionPolicy Bypass -File Windows\health-check-windows.ps1
+      - name: Show the report on the Summary page
+        run: |
+          Add-Content $env:GITHUB_STEP_SUMMARY '```'
+          Get-Content $HOME\Desktop\health-report-*.txt | Add-Content $env:GITHUB_STEP_SUMMARY
+          Add-Content $env:GITHUB_STEP_SUMMARY '```'
       - name: Save the report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: windows-report
           path: ~\Desktop\health-report-*.txt
@@ -38,11 +49,16 @@ jobs:
     name: Linux health check
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run the Linux script
         run: bash Linux/health-check-linux.sh
+      - name: Show the report on the Summary page
+        run: |
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat ~/health-report-*.txt >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
       - name: Save the report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: linux-report
           path: ~/health-report-*.txt
